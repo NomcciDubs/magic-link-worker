@@ -12,11 +12,17 @@ import {
 } from "../repositories/auth-repository";
 import { findPageMembershipByEmailAndSlug } from "../repositories/page-repository";
 import { sendMagicLinkEmail } from "./email-service";
-import type { SessionWithUser, User } from "../models";
+import type { EmailLanguage, SessionWithUser, User } from "../models";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export async function requestMagicLink(env: Env, rawEmail: string, origin: string, pageSlug: string): Promise<void> {
+export async function requestMagicLink(
+  env: Env,
+  rawEmail: string,
+  origin: string,
+  pageSlug: string,
+  language: EmailLanguage,
+): Promise<void> {
   const email = normalizeEmail(rawEmail);
   const now = new Date();
   const normalizedPageSlug = normalizeSlug(pageSlug);
@@ -40,9 +46,10 @@ export async function requestMagicLink(env: Env, rawEmail: string, origin: strin
 
   magicLink.searchParams.set("token", token);
   magicLink.searchParams.set("page", normalizedPageSlug);
+  magicLink.searchParams.set("lang", language);
 
   await createMagicToken(env.DB, user.id, pageMembership.page_id, tokenHash, expiresAt, now.toISOString());
-  await sendMagicLinkEmail(env, user, magicLink.toString(), appName);
+  await sendMagicLinkEmail(env, user, magicLink.toString(), appName, language);
 }
 
 export async function verifyMagicLink(env: Env, token: string): Promise<{ sessionToken: string; pageSlug: string; expiresAt: Date }> {

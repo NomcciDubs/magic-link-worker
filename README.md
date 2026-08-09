@@ -11,7 +11,7 @@ This project is useful as a small auth backend for dashboards, private tools, cl
 1. A user submits their email.
 2. The Worker creates a one-time login token.
 3. The token is stored as a hash in D1.
-4. The user receives a bilingual Spanish/English email.
+4. The user receives the login email in Spanish or English.
 5. Opening the link validates the token and creates a session.
 6. The session is linked to the page used during login.
 7. The session is stored in a secure HTTP-only cookie.
@@ -127,7 +127,7 @@ Request a login link for a specific page:
 ```bash
 curl -X POST http://localhost:8787/auth/request \
   -H "content-type: application/json" \
-  -d '{"email":"you@example.com","page":"nomcci"}'
+  -d '{"email":"you@example.com","page":"nomcci","lang":"es"}'
 ```
 
 If the email is not assigned to that page, no login email is sent.
@@ -164,9 +164,12 @@ Content-Type: application/json
 
 {
   "email": "user@example.com",
-  "page": "nomcci"
+  "page": "nomcci",
+  "lang": "es"
 }
 ```
+
+Use `"lang":"en"` for English emails. Spanish is used by default.
 
 Verify a magic link:
 

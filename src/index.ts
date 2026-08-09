@@ -1,6 +1,7 @@
 import { clearCookie, errorResponse, getCookie, jsonResponse, readJsonObject, redirect, sessionCookie } from "./http";
 import { getSessionUser, logout, requestMagicLink, verifyMagicLink } from "./services/auth-service";
 import { getUserPageAccessBySlug } from "./services/page-service";
+import { normalizeEmailLanguage } from "./utils/language";
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -43,9 +44,10 @@ async function handleAuthRequest(request: Request, env: Env): Promise<Response> 
   const body = await readJsonObject(request);
   const email = typeof body?.email === "string" ? body.email : "";
   const page = typeof body?.page === "string" ? body.page : "";
+  const lang = typeof body?.lang === "string" ? body.lang : new URL(request.url).searchParams.get("lang");
 
   try {
-    await requestMagicLink(env, email, new URL(request.url).origin, page);
+    await requestMagicLink(env, email, new URL(request.url).origin, page, normalizeEmailLanguage(lang));
   } catch (error) {
     return errorResponse(error instanceof Error ? error.message : "Could not send login link.");
   }

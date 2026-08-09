@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --local",
-    "deploy": "wrangler deploy",
+    "deploy": "wrangler deploy && tsx scripts/report-deploy.ts",
     "typecheck": "tsc --noEmit",
     "secrets:push": "tsx scripts/push-secrets.ts",
     "admin:page": "tsx scripts/set-page-super-admin.ts",

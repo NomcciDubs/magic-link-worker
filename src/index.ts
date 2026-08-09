@@ -21,6 +21,10 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
     return jsonResponse({ name: env.APP_NAME, status: "ok" });
   }
 
+  if (request.method === "GET" && url.pathname === "/health") {
+    return handleHealth(env);
+  }
+
   if (request.method === "POST" && url.pathname === "/auth/request") {
     return handleAuthRequest(request, env);
   }
@@ -38,6 +42,30 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
   }
 
   return errorResponse("Not found.", 404);
+}
+
+async function handleHealth(env: Env): Promise<Response> {
+  try {
+    await env.DB.prepare("SELECT 1").first();
+
+    return jsonResponse({
+      name: env.APP_NAME,
+      status: "ok",
+      dependencies: {
+        d1: "ok",
+        email: "configured",
+      },
+    });
+  } catch (error) {
+    return jsonResponse(
+      {
+        name: env.APP_NAME,
+        status: "degraded",
+        error: error instanceof Error ? error.message : String(error),
+      },
+      { status: 503 },
+    );
+  }
 }
 
 async function handleAuthRequest(request: Request, env: Env): Promise<Response> {

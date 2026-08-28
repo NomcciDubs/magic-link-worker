@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "secrets:push": "tsx scripts/push-secrets.ts",
     "admin:page": "tsx scripts/set-page-super-admin.ts",
+    "admin:member": "tsx scripts/set-page-member.ts",
     "db:migrate:local": "wrangler d1 migrations apply magic-link-db --local",
     "db:migrate:remote": "wrangler d1 migrations apply magic-link-db --remote"
   },

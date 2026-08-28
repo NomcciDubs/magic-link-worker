@@ -36,12 +36,14 @@ export function getCookie(request: Request, name: string): string | null {
   return null;
 }
 
-export function sessionCookie(name: string, value: string, expires: Date): string {
-  return `${name}=${encodeURIComponent(value)}; Path=/; Expires=${expires.toUTCString()}; HttpOnly; Secure; SameSite=Lax`;
+export function sessionCookie(name: string, value: string, expires: Date, domain?: string): string {
+  const domainPart = domain ? ` Domain=${domain};` : "";
+  return `${name}=${encodeURIComponent(value)};${domainPart} Path=/; Expires=${expires.toUTCString()}; HttpOnly; Secure; SameSite=Lax`;
 }
 
-export function clearCookie(name: string): string {
-  return `${name}=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure; SameSite=Lax`;
+export function clearCookie(name: string, domain?: string): string {
+  const domainPart = domain ? ` Domain=${domain};` : "";
+  return `${name}=;${domainPart} Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure; SameSite=Lax`;
 }
 
 export function redirect(location: string, init: ResponseInit = {}): Response {

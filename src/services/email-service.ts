@@ -82,8 +82,8 @@ function renderEmail(input: {
               <td style="padding:34px 34px 18px;">
                 <table role="presentation" cellspacing="0" cellpadding="0">
                   <tr>
-                    <td style="width:62px;height:62px;border-radius:18px;background:#0e7490;text-align:center;vertical-align:middle;">
-                      ${nomcciLogoSvg()}
+                    <td style="width:62px;height:62px;border-radius:18px;background:linear-gradient(135deg,#0e7490,#10b981);text-align:center;vertical-align:middle;color:#ecfeff;font-size:36px;font-weight:900;letter-spacing:-4px;font-family:Inter,Segoe UI,Arial,sans-serif;">
+                      N
                     </td>
                     <td style="padding-left:16px;">
                       <div style="color:#a7f3d0;font-size:12px;font-weight:800;letter-spacing:2.2px;text-transform:uppercase;">${input.eyebrow}</div>
@@ -115,16 +115,6 @@ function renderEmail(input: {
 </html>`;
 }
 
-function nomcciLogoSvg(): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="38" height="46" viewBox="250 180 760 850" fill="none" aria-hidden="true">
-    <g fill="#ecfeff">
-      <polygon points="293,228 293,368 961,983 962,781 837,663 831,712" />
-      <polygon points="293,419 293,987 421,872 421,534" />
-      <polygon points="961,242 837,364 837,619 961,739" />
-      <polygon points="455,565 461,652 819,985 907,986" />
-    </g>
-  </svg>`;
-}
 
 function escapeHtml(value: string): string {
   return value

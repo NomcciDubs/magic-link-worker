@@ -10,9 +10,9 @@ import {
   markMagicTokenUsed,
   revokeSession,
 } from "../repositories/auth-repository";
-import { findPageMembershipByEmailAndSlug } from "../repositories/page-repository";
+import { ensureDefaultPageMembership, findPageBySlug, findPageMembershipByEmailAndSlug } from "../repositories/page-repository";
 import { sendMagicLinkEmail } from "./email-service";
-import type { EmailLanguage, SessionWithUser, User } from "../models";
+import type { EmailLanguage, Page, SessionWithUser } from "../models";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -31,13 +31,21 @@ export async function requestMagicLink(
     throw new Error("Missing page.");
   }
 
-  const pageMembership = await findPageMembershipByEmailAndSlug(env.DB, email, normalizedPageSlug);
+  const page = await findPageBySlug(env.DB, normalizedPageSlug);
+  if (!page) throw new Error("Page is not configured.");
 
-  if (!pageMembership) {
-    return;
+  let pageMembership = await findPageMembershipByEmailAndSlug(env.DB, email, normalizedPageSlug);
+  let user = await findUserByEmail(env.DB, email);
+
+  if (!pageMembership && canCreateDefaultMembership(page, email)) {
+    user = user ?? (await createUser(env.DB, email, now.toISOString()));
+
+    await ensureDefaultPageMembership(env.DB, { pageId: page.id, userId: user.id, now: now.toISOString() });
+    pageMembership = await findPageMembershipByEmailAndSlug(env.DB, email, normalizedPageSlug);
   }
 
-  const user = await getOrCreateUser(env, email, now.toISOString());
+  if (!user || !pageMembership) return;
+
   const token = createToken();
   const tokenHash = await hashValue(token);
   const expiresAt = addMinutes(now, parsePositiveInt(env.MAGIC_LINK_TTL_MINUTES, 15)).toISOString();
@@ -52,7 +60,7 @@ export async function requestMagicLink(
   await sendMagicLinkEmail(env, user, magicLink.toString(), appName, language);
 }
 
-export async function verifyMagicLink(env: Env, token: string): Promise<{ sessionToken: string; pageSlug: string; expiresAt: Date }> {
+export async function verifyMagicLink(env: Env, token: string): Promise<{ sessionToken: string; pageSlug: string; postLoginUrl: string | null; expiresAt: Date }> {
   const now = new Date();
   const nowIso = now.toISOString();
   const tokenHash = await hashValue(token);
@@ -69,7 +77,7 @@ export async function verifyMagicLink(env: Env, token: string): Promise<{ sessio
   await markMagicTokenUsed(env.DB, magicToken.id, nowIso);
   await createSession(env.DB, magicToken.user_id, magicToken.page_id, sessionHash, expiresAt.toISOString(), nowIso);
 
-  return { sessionToken, pageSlug: magicToken.page_slug, expiresAt };
+  return { sessionToken, pageSlug: magicToken.page_slug, postLoginUrl: magicToken.page_post_login_url, expiresAt };
 }
 
 export async function getSessionUser(env: Env, sessionToken: string | null, pageSlug: string): Promise<SessionWithUser | null> {
@@ -102,9 +110,18 @@ export function normalizeEmail(rawEmail: string): string {
   return email;
 }
 
-async function getOrCreateUser(env: Env, email: string, now: string): Promise<User> {
-  const existingUser = await findUserByEmail(env.DB, email);
-  return existingUser ?? createUser(env.DB, email, now);
+function canCreateDefaultMembership(page: Page, email: string): boolean {
+  if (!page.allow_public_signup) return false;
+
+  const domains = parseAllowedDomains(page.allowed_email_domains);
+  if (domains.size === 0) return true;
+
+  const domain = email.split("@")[1];
+  return Boolean(domain && domains.has(domain));
+}
+
+function parseAllowedDomains(value: string | null): Set<string> {
+  return new Set((value || "").split(",").map((domain) => domain.trim().toLowerCase()).filter(Boolean));
 }
 
 function parsePositiveInt(value: string, fallback: number): number {

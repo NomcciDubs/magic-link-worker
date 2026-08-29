@@ -51,7 +51,7 @@ export async function createMagicToken(
 export async function findMagicToken(db: D1Database, tokenHash: string): Promise<MagicTokenWithPage | null> {
   return db
     .prepare(
-      `SELECT magic_tokens.*, pages.name AS page_name, pages.slug AS page_slug
+      `SELECT magic_tokens.*, pages.name AS page_name, pages.slug AS page_slug, pages.post_login_url AS page_post_login_url
        FROM magic_tokens
        INNER JOIN pages ON pages.id = magic_tokens.page_id
        WHERE magic_tokens.token_hash = ?`,

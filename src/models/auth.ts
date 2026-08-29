@@ -11,6 +11,7 @@ export interface MagicToken {
 export interface MagicTokenWithPage extends MagicToken {
   page_name: string;
   page_slug: string;
+  page_post_login_url: string | null;
 }
 
 export interface Session {

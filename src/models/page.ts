@@ -2,6 +2,9 @@ export interface Page {
   id: string;
   name: string;
   slug: string;
+  allow_public_signup: number;
+  allowed_email_domains: string | null;
+  post_login_url: string | null;
   created_at: string;
   updated_at: string;
 }

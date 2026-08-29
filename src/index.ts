@@ -1,13 +1,12 @@
 import { clearCookie, errorResponse, getCookie, jsonResponse, readJsonObject, redirect, sessionCookie } from "./http";
 import { getSessionUser, logout, requestMagicLink, verifyMagicLink } from "./services/auth-service";
 import { getUserPageAccessBySlug } from "./services/page-service";
-import { upsertPageMembership } from "./repositories/page-repository";
+import { upsertPageAuthPolicy, upsertPageMembership } from "./repositories/page-repository";
 import { normalizeEmailLanguage } from "./utils/language";
 import { normalizeSlug } from "./utils/slug";
 
 const AUTH_RATE_LIMIT_WINDOW_MS = 60_000;
 const AUTH_RATE_LIMIT_MAX_REQUESTS = 5;
-const ALLOWED_EMAIL_DOMAINS = new Set(["gmail.com", "hotmail.com"]);
 const authRateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
 
 export default {
@@ -54,6 +53,10 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
 
   if (request.method === "POST" && url.pathname === "/admin/page-memberships") {
     return handleAdminPageMembership(request, env);
+  }
+
+  if (request.method === "POST" && url.pathname === "/admin/pages") {
+    return handleAdminPage(request, env);
   }
 
   if (request.method === "POST" && url.pathname === "/logout") {
@@ -103,10 +106,6 @@ async function handleAuthRequest(request: Request, env: Env): Promise<Response> 
   const lang = typeof body?.lang === "string" ? body.lang : new URL(request.url).searchParams.get("lang");
   const turnstileToken = typeof body?.turnstileToken === "string" ? body.turnstileToken : "";
 
-  if (!isAllowedEmailDomain(email)) {
-    return withCors(Promise.resolve(errorResponse("Only Gmail and Hotmail addresses are allowed.")), request, env);
-  }
-
   const turnstile = await verifyTurnstile(request, env, turnstileToken, "login");
   if (!turnstile.ok) {
     return withCors(Promise.resolve(errorResponse(turnstile.error, 403)), request, env);
@@ -143,11 +142,6 @@ function cleanupAuthRateLimits(now: number): void {
   for (const [key, bucket] of authRateLimitBuckets) {
     if (bucket.resetAt <= now) authRateLimitBuckets.delete(key);
   }
-}
-
-function isAllowedEmailDomain(email: string): boolean {
-  const domain = email.trim().toLowerCase().split("@")[1];
-  return Boolean(domain && ALLOWED_EMAIL_DOMAINS.has(domain));
 }
 
 async function verifyTurnstile(
@@ -200,9 +194,7 @@ async function handleAuthVerify(url: URL, env: Env): Promise<Response> {
     const headers = new Headers();
     headers.set("set-cookie", sessionCookie(env.SESSION_COOKIE_NAME, session.sessionToken, session.expiresAt, env.SESSION_COOKIE_DOMAIN));
 
-    const redirectUrl = session.pageSlug === "cvmaker" && env.CVMAKER_PAGE_URL
-      ? new URL(env.CVMAKER_PAGE_URL)
-      : new URL("/me", url.origin);
+    const redirectUrl = session.postLoginUrl ? new URL(session.postLoginUrl) : new URL("/me", url.origin);
     redirectUrl.searchParams.set("page", session.pageSlug);
 
     return redirect(redirectUrl.toString(), { headers });
@@ -262,6 +254,58 @@ async function handleAdminPageMembership(request: Request, env: Env): Promise<Re
 
   await upsertPageMembership(env.DB, { pageSlug, pageName, email, roleName, nickname, now: new Date().toISOString() });
   return jsonResponse({ ok: true, page: pageSlug, email, role: roleName });
+}
+
+async function handleAdminPage(request: Request, env: Env): Promise<Response> {
+  if (!(await isAdminAuthorized(request, env))) {
+    return errorResponse("Unauthorized.", 401);
+  }
+
+  const body = await readJsonObject(request);
+  const pageSlug = normalizeSlug(typeof body?.page === "string" ? body.page : "");
+  const pageName = typeof body?.pageName === "string" && body.pageName.trim() ? body.pageName.trim() : pageSlug.toUpperCase();
+  const allowPublicSignup = Boolean(body?.allowPublicSignup);
+  const allowedEmailDomains = normalizeEmailDomains(body?.allowedEmailDomains);
+  const postLoginUrl = normalizeOptionalUrl(body?.postLoginUrl);
+
+  if (!pageSlug || allowedEmailDomains === undefined || postLoginUrl === undefined) {
+    return errorResponse("Invalid page payload.");
+  }
+
+  await upsertPageAuthPolicy(env.DB, {
+    pageSlug,
+    pageName,
+    allowPublicSignup,
+    allowedEmailDomains,
+    postLoginUrl,
+    now: new Date().toISOString(),
+  });
+
+  return jsonResponse({ ok: true, page: pageSlug });
+}
+
+function normalizeEmailDomains(value: unknown): string | null | undefined {
+  if (value == null || value === "") return null;
+
+  const domains = Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : null;
+  if (!domains) return undefined;
+
+  const normalized = domains.map((domain) => String(domain).trim().toLowerCase()).filter(Boolean);
+  if (normalized.some((domain) => !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain))) return undefined;
+
+  return normalized.join(",");
+}
+
+function normalizeOptionalUrl(value: unknown): string | null | undefined {
+  if (value == null || value === "") return null;
+  if (typeof value !== "string") return undefined;
+
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 async function handleMe(request: Request, env: Env): Promise<Response> {

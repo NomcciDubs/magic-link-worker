@@ -55,6 +55,20 @@ export async function findPageMembershipByUserIdAndSlug(
     .first<PageMembership>();
 }
 
+export async function ensureDefaultPageMembership(db: D1Database, input: { pageId: string; userId: string; now: string }): Promise<void> {
+  const defaultRole = await db.prepare("SELECT id FROM roles WHERE name = 'DEFAULT'").first<{ id: string }>();
+  if (!defaultRole) throw new Error("Default role is not configured.");
+
+  await db
+    .prepare(
+      `INSERT INTO page_memberships (page_id, user_id, role_id, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(page_id, user_id) DO NOTHING`,
+    )
+    .bind(input.pageId, input.userId, defaultRole.id, input.now, input.now)
+    .run();
+}
+
 export async function upsertPageMembership(
   db: D1Database,
   input: { pageSlug: string; pageName: string; email: string; roleName: string; nickname: string | null; now: string },
@@ -92,5 +106,40 @@ export async function upsertPageMembership(
        ON CONFLICT(page_id, user_id) DO UPDATE SET role_id = excluded.role_id, updated_at = excluded.updated_at`,
     )
     .bind(role.id, input.now, input.now, input.pageSlug, input.email)
+    .run();
+}
+
+export async function upsertPageAuthPolicy(
+  db: D1Database,
+  input: {
+    pageSlug: string;
+    pageName: string;
+    allowPublicSignup: boolean;
+    allowedEmailDomains: string | null;
+    postLoginUrl: string | null;
+    now: string;
+  },
+): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO pages (id, name, slug, allow_public_signup, allowed_email_domains, post_login_url, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(slug) DO UPDATE SET
+         name = excluded.name,
+         allow_public_signup = excluded.allow_public_signup,
+         allowed_email_domains = excluded.allowed_email_domains,
+         post_login_url = excluded.post_login_url,
+         updated_at = excluded.updated_at`,
+    )
+    .bind(
+      crypto.randomUUID(),
+      input.pageName,
+      input.pageSlug,
+      input.allowPublicSignup ? 1 : 0,
+      input.allowedEmailDomains,
+      input.postLoginUrl,
+      input.now,
+      input.now,
+    )
     .run();
 }

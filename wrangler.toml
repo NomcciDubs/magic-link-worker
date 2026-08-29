@@ -15,7 +15,6 @@ MAGIC_LINK_TTL_MINUTES = "15"
 SESSION_TTL_DAYS = "30"
 AUTH_ALLOWED_ORIGINS = "https://cvmaker.nomcci.com"
 TURNSTILE_HOSTNAMES = "cvmaker.nomcci.com"
-CVMAKER_PAGE_URL = "https://cvmaker.nomcci.com"
 
 [[d1_databases]]
 binding = "DB"

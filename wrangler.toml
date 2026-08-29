@@ -23,6 +23,7 @@ database_id = "70c5573c-c9f0-4617-ac62-65e7072c89de"
 
 [[send_email]]
 name = "EMAIL"
+remote = true
 
 [observability]
 enabled = true

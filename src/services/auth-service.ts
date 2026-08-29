@@ -107,7 +107,12 @@ export function normalizeEmail(rawEmail: string): string {
     throw new Error("Invalid email address.");
   }
 
-  return email;
+  const [local, domain] = email.split("@");
+  if ((domain === "gmail.com" || domain === "hotmail.com") && local.includes("+")) {
+    throw new Error("Email aliases are not allowed.");
+  }
+
+  return domain === "gmail.com" ? `${local.replaceAll(".", "")}@${domain}` : email;
 }
 
 function canCreateDefaultMembership(page: Page, email: string): boolean {

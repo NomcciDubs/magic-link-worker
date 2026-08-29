@@ -1,7 +1,7 @@
 import { clearCookie, errorResponse, getCookie, jsonResponse, readJsonObject, redirect, sessionCookie } from "./http";
 import { getSessionUser, logout, requestMagicLink, verifyMagicLink } from "./services/auth-service";
 import { getUserPageAccessBySlug } from "./services/page-service";
-import { upsertPageAuthPolicy, upsertPageMembership } from "./repositories/page-repository";
+import { listPageMemberships, updatePageMembershipRole, upsertPageAuthPolicy, upsertPageMembership } from "./repositories/page-repository";
 import { normalizeEmailLanguage } from "./utils/language";
 import { normalizeSlug } from "./utils/slug";
 
@@ -57,6 +57,14 @@ async function handleRequest(request: Request, env: Env): Promise<Response> {
 
   if (request.method === "POST" && url.pathname === "/admin/pages") {
     return handleAdminPage(request, env);
+  }
+
+  if (request.method === "GET" && url.pathname === "/admin/cvmaker/memberships") {
+    return withCors(handleCvmakerMemberships(request, env), request, env);
+  }
+
+  if (request.method === "POST" && url.pathname === "/admin/cvmaker/memberships") {
+    return withCors(updateCvmakerMembership(request, env), request, env);
   }
 
   if (request.method === "POST" && url.pathname === "/logout") {
@@ -284,6 +292,21 @@ async function handleAdminPage(request: Request, env: Env): Promise<Response> {
   return jsonResponse({ ok: true, page: pageSlug });
 }
 
+async function handleCvmakerMemberships(request: Request, env: Env): Promise<Response> {
+  if (!(await isCvmakerSuperAdmin(request, env))) return errorResponse("Forbidden.", 403);
+  return jsonResponse({ members: await listPageMemberships(env.DB, "cvmaker") });
+}
+
+async function updateCvmakerMembership(request: Request, env: Env): Promise<Response> {
+  if (!(await isCvmakerSuperAdmin(request, env))) return errorResponse("Forbidden.", 403);
+  const body = await readJsonObject(request);
+  const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+  const role = typeof body?.role === "string" ? body.role.trim().toUpperCase() : "";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || (role !== "DEFAULT" && role !== "FRIEND")) return errorResponse("Invalid membership payload.");
+  if (!(await updatePageMembershipRole(env.DB, { pageSlug: "cvmaker", email, roleName: role, now: new Date().toISOString() }))) return errorResponse("User is not registered for CVMaker.", 404);
+  return jsonResponse({ ok: true, email, role });
+}
+
 function normalizeEmailDomains(value: unknown): string | null | undefined {
   if (value == null || value === "") return null;
 
@@ -367,6 +390,13 @@ async function isAdminAuthorized(request: Request, env: Env): Promise<boolean> {
   const right = encoder.encode(token);
 
   return timingSafeEqual(left, right);
+}
+
+async function isCvmakerSuperAdmin(request: Request, env: Env): Promise<boolean> {
+  const session = await getSessionUser(env, getCookie(request, env.SESSION_COOKIE_NAME), "cvmaker");
+  if (!session) return false;
+  const page = await getUserPageAccessBySlug(env, session.user_id, "cvmaker");
+  return page?.role === "SUPER_ADMIN";
 }
 
 function timingSafeEqual(left: Uint8Array, right: Uint8Array): boolean {

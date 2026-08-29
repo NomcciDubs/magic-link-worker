@@ -109,6 +109,34 @@ export async function upsertPageMembership(
     .run();
 }
 
+export async function listPageMemberships(db: D1Database, pageSlug: string): Promise<Array<{ email: string; nickname: string | null; role: string; updatedAt: string }>> {
+  const result = await db
+    .prepare(
+      `SELECT users.email, users.nickname, roles.name AS role, page_memberships.updated_at AS updatedAt
+       FROM page_memberships
+       INNER JOIN pages ON pages.id = page_memberships.page_id
+       INNER JOIN users ON users.id = page_memberships.user_id
+       INNER JOIN roles ON roles.id = page_memberships.role_id
+       WHERE pages.slug = ?
+       ORDER BY users.email ASC`,
+    )
+    .bind(pageSlug)
+    .all<{ email: string; nickname: string | null; role: string; updatedAt: string }>();
+  return result.results;
+}
+
+export async function updatePageMembershipRole(db: D1Database, input: { pageSlug: string; email: string; roleName: "DEFAULT" | "FRIEND"; now: string }): Promise<boolean> {
+  const result = await db
+    .prepare(
+      `UPDATE page_memberships
+       SET role_id = (SELECT id FROM roles WHERE name = ?), updated_at = ?
+       WHERE page_id = (SELECT id FROM pages WHERE slug = ?)
+         AND user_id = (SELECT id FROM users WHERE email = ?)`)
+    .bind(input.roleName, input.now, input.pageSlug, input.email)
+    .run();
+  return (result.meta.changes || 0) > 0;
+}
+
 export async function upsertPageAuthPolicy(
   db: D1Database,
   input: {
